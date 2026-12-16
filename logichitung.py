@@ -1,80 +1,98 @@
-
-"""
-logic_hitung.py
-Bagian 4 dari aplikasi kalkulator terminal.
-
-Tugas: menerima ekspresi dalam bentuk POSTFIX (hasil dari logic prioritas)
-lalu menghitung hasil akhirnya.
-
-Contoh:
-    infix   : 3 + 4 * 2
-    postfix : ['3', '4', '2', '*', '+']
-    hasil   : 11
-"""
-
-OPERATOR = ['+', '-', '*', '/', '^', '%']
+import math
 
 
-def hitung_operasi(a, b, op):
-    """Menghitung satu operasi: a (op) b"""
-    if op == '+':
-        return a + b
-    elif op == '-':
-        return a - b
-    elif op == '*':
-        return a * b
-    elif op == '/':
-        if b == 0:
-            raise ZeroDivisionError("Tidak bisa membagi dengan nol")
-        return a / b
-    elif op == '%':
-        if b == 0:
-            raise ZeroDivisionError("Tidak bisa modulo dengan nol")
-        return a % b
-    elif op == '^':
-        return a ** b
-    else:
-        raise ValueError(f"Operator tidak dikenal: {op}")
+def logic_hitung(postfix):
+    """Mengevaluasi token postfix dan mengembalikan satu hasil numerik.
 
-
-def hitung_postfix(postfix):
-    """
-    Menghitung ekspresi postfix menggunakan stack.
-
-    Aturan:
-    - Jika token adalah angka  -> masukkan (push) ke stack
-    - Jika token adalah operator -> ambil 2 angka teratas (pop),
-      hitung, lalu masukkan hasilnya kembali ke stack
-    - Di akhir, isi stack tinggal 1 angka = hasil akhir
+    Operator // berarti akar pangkat operand kanan dari operand kiri.
+    Contoh: 27 // 3 = akar pangkat tiga dari 27 = 3.
     """
     stack = []
+    operator_biner = {"+", "-", "*", "/", "%", "^", "//"}
 
-    for token in postfix:
-        if token in OPERATOR:
-            if len(stack) < 2:
-                raise ValueError("Ekspresi tidak valid (operand kurang)")
-            b = stack.pop()   # angka kedua (kanan)
-            a = stack.pop()   # angka pertama (kiri)
-            stack.append(hitung_operasi(a, b, token))
-        else:
+    for bagian in postfix:
+        tipe = bagian.get("tipe")
+        nilai = bagian.get("nilai")
+
+        if tipe == "ANGKA":
             try:
-                stack.append(float(token))
-            except ValueError:
-                raise ValueError(f"Token tidak valid: {token}")
+                angka = float(nilai)
+            except (TypeError, ValueError):
+                raise ValueError(f"Angka tidak valid: {nilai!r}")
+            if not math.isfinite(angka):
+                raise ValueError("Angka harus bernilai finite.")
+            stack.append(angka)
+
+        elif tipe == "OPERATOR":
+            if nilai in {"POS", "NEG"}:
+                if len(stack) < 1:
+                    raise ValueError("Operand unary tidak mencukupi.")
+                angka = stack.pop()
+                hasil = angka if nilai == "POS" else -angka
+                stack.append(hasil)
+                continue
+
+            if nilai not in operator_biner:
+                raise ValueError(f"Operator tidak dikenal: {nilai!r}")
+
+            if len(stack) < 2:
+                raise ValueError(f"Operand untuk operator {nilai!r} tidak mencukupi.")
+
+            kanan = stack.pop()
+            kiri = stack.pop()
+
+            if nilai == "+":
+                hasil = kiri + kanan
+            elif nilai == "-":
+                hasil = kiri - kanan
+            elif nilai == "*":
+                hasil = kiri * kanan
+            elif nilai == "/":
+                if kanan == 0:
+                    raise ZeroDivisionError("Tidak bisa membagi dengan nol.")
+                hasil = kiri / kanan
+            elif nilai == "%":
+                if kanan == 0:
+                    raise ZeroDivisionError("Modulo dengan nol tidak diperbolehkan.")
+                hasil = kiri % kanan
+            elif nilai == "^":
+                hasil = kiri ** kanan
+            else:  # //
+                if kanan == 0:
+                    raise ValueError("Derajat akar tidak boleh nol.")
+
+                if kiri == 0 and kanan < 0:
+                    raise ZeroDivisionError(
+                        "Akar dari nol dengan derajat negatif tidak terdefinisi."
+                    )
+
+                if kiri < 0:
+                    # Akar real dari bilangan negatif hanya tersedia untuk
+                    # derajat bilangan bulat ganjil.
+                    if not kanan.is_integer() or int(abs(kanan)) % 2 == 0:
+                        raise ValueError(
+                            "Bilangan negatif hanya memiliki akar real "
+                            "untuk derajat bilangan bulat ganjil."
+                        )
+                    hasil = -(abs(kiri) ** (1 / kanan))
+                else:
+                    hasil = kiri ** (1 / kanan)
+
+            if isinstance(hasil, complex):
+                raise ValueError("Hasil kompleks tidak didukung kalkulator ini.")
+            if not math.isfinite(hasil):
+                raise OverflowError("Hasil berada di luar rentang angka yang didukung.")
+
+            stack.append(hasil)
+
+        else:
+            raise ValueError(f"Tipe token tidak dikenal: {tipe!r}")
 
     if len(stack) != 1:
-        raise ValueError("Ekspresi tidak valid")
+        raise ValueError(
+            "Ekspresi tidak valid: kalkulasi tidak menghasilkan tepat satu nilai."
+        )
 
-    hasil = stack[0]
-    # tampilkan sebagai bilangan bulat jika tidak ada desimal (11.0 -> 11)
-    if hasil == int(hasil):
-        return int(hasil)
-    return hasil
+    return stack[0]
 
 
-# ---- Uji coba (hanya jalan kalau file ini dijalankan langsung) ----
-if __name__ == "__main__":
-    print(hitung_postfix(['3', '4', '2', '*', '+']))        # 11
-    print(hitung_postfix(['10', '2', '/', '3', '-']))       # 2
-    print(hitung_postfix(['2', '3', '^']))                  # 8
-    print(hitung_postfix(['1.5', '2', '*']))                # 3
